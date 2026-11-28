@@ -5,13 +5,13 @@
 ## Rule: configure the underlying OIDC authenticator directly
 
 The Identity Bridge must NOT define duplicate environment variables for issuer, discovery, client credentials or callback routes.
-Symfony has **no reserved OIDC environment-variable names**: the examples use `OIDC_PROVIDER_URI`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`. Symfony and Drenso each consume values through their own YAML configuration.
+Symfony has **no reserved OIDC environment-variable names**: the examples use `OIDC_WEB_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`. Symfony and Drenso each consume values through their own YAML configuration.
 
 **Select one web-login authenticator per firewall**; do not activate native `oidc_login` and Drenso's `oidc` simultaneously for the same browser login without a separately designed migration and security review.
 
 | Authentik value | Native Symfony 8.2 | Drenso |
 | --- | --- | --- |
-| Published issuer | `oidc_login.provider_uri: %env(OIDC_PROVIDER_URI)%` | must match issuer in fetched discovery |
+| Published issuer | `oidc_login.provider_uri: %env(OIDC_WEB_ISSUER)%` | must match issuer in fetched discovery |
 | Exact provider metadata URL | optional `oidc_login.discovery_uri: %env(OIDC_WELL_KNOWN_URL)%` | `drenso_oidc.clients.default.well_known_url: %env(OIDC_WELL_KNOWN_URL)%` |
 | Web OAuth client ID | `%env(OIDC_CLIENT_ID)%` | `%env(OIDC_CLIENT_ID)%` |
 | Web confidential client secret | `%env(OIDC_CLIENT_SECRET)%` | `%env(OIDC_CLIENT_SECRET)%` |
@@ -23,19 +23,19 @@ Never put client secrets into an application bootstrap, mobile app, Git reposito
 
 ### Native Symfony 8.2
 
-Copy and adapt [the native example](../examples/symfony-8.2-native-security.yaml). Import `security.route_loader` in `config/routes/security.yaml` if not already done (Flex recipes may do this). The default web callback is:
+Copy and adapt [the native example](../examples/symfony-8.2-native-security.yaml). Import `security.route_loader` in `config/routes/security.yaml` if not already done (Flex recipes may do this). The example explicitly preserves the existing application callback (Symfony's default is `/oidc/callback`):
 
-`https://YOUR-APP-ORIGIN/oidc/callback`
+`https://YOUR-APP-ORIGIN/login_check`
 
 The value above is an **AuthentiK allowed redirect URI** for the corresponding **confidential web OAuth client**. Replace the origin with your actual externally reachable HTTPS application origin (including any base path). If `check_path` is customized, register that actual absolute callback instead. Verify with `bin/console debug:router`.
 
 For an Authentik **global issuer** with provider-specific discovery, set BOTH:
-- `OIDC_PROVIDER_URI` = the exact `issuer` field in the metadata document;
+- `OIDC_WEB_ISSUER` = the exact `issuer` field in the metadata document;
 - `OIDC_WELL_KNOWN_URL` = the exact provider-specific `https://.../.well-known/openid-configuration` URL.
 
 The `issuer` returned by discovery must match the configured provider URI exactly. Do not derive an issuer by trimming or adding provider paths or slashes.
 
-### Drenso (existing Symfony apps)
+### Legacy Drenso (Symfony 8.1 compatibility only)
 
 Copy and adapt [the Drenso example](../examples/drenso-security.yaml). The typical default callback is:
 
@@ -46,8 +46,8 @@ If `check_path` is `/login/oidc/check`, register `https://YOUR-APP-ORIGIN/login/
 ### Existing applications (no forced renaming)
 
 - Nailpolishment already uses `OIDC_WELL_KNOWN_URL`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` with Drenso and `/login_check`. Keep these unchanged until a deliberate migration.
-- Teatime already uses `OIDC_DISCOVERY_URL`, `OIDC_WEB_CLIENT_ID`, `OIDC_WEB_CLIENT_SECRET`, `OIDC_WEB_REDIRECT_URI`. **Keep those names** in its Drenso config until migration. The example above is a clean-project convention, not a forced rename.
-- Switching to native Symfony 8.2 changes the authenticator and the default callback; register the new URI in Authentik **before** cutover and remove obsolete registrations after verified rollout.
+- Teatime and Nailpolishment use `OIDC_WEB_ISSUER`, `OIDC_WELL_KNOWN_URL`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` in the current project convention. Inspect the host config before migrating.
+- Registration retains `/login_check` with native `check_path`. Preserve existing callbacks where practical; only change Authentik registrations when the actual route changes.
 
 ### Mobile and API are separate clients
 
@@ -70,3 +70,9 @@ Symfony's stateless API firewall checks *access* tokens using `access_token`. It
 - https://symfony.com/blog/new-in-symfony-8-2-openid-connect-login
 - https://symfony.com/doc/8.2/security/oidc_login.html
 - https://github.com/Drenso/symfony-oidc
+
+## Native host identity provider
+
+Implement Symfony `AttributesBasedUserProviderInterface` in the host, using only attributes delivered by the verified OIDC flow. Verify claim provenance and subject consistency; derive roles from the explicit allowed groups, reject unmapped identities, and retain app-owned provisioning and transaction policies. Registration is session-only. Persisted hosts must establish verified issuer/subject identity without email/uid linking; bearer authentication never provisions users. Keep POST/CSRF logout, local session limits and token privacy. No mandatory custom authenticator is introduced by this bundle.
+
+For per-provider issuer mode, the example derives discovery from `OIDC_WEB_ISSUER` including its trailing slash. The Registration local web flow was verified using `http://localhost:9100/application/o/registration/`. Native Symfony's loopback exception applies only to its own validation; `TrustedMobileIssuerPair` remains HTTPS-only. Production requires HTTPS.

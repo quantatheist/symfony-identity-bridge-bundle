@@ -15,7 +15,7 @@ See [architecture and security boundaries](docs/architecture.md).
 - `ExternalGroupRoleMapperInterface`: map already trusted external groups to a controlled list of Symfony roles.
 - `VerifiedExternalIdentity`: immutable identity data; callers are responsible for providing only already-verified claims.
 
-The host app retains its User entity, identity-link model, permissions, database schema and audit policies. Symfony 8.2 native `oidc_login` is the intended browser-login integration point.
+The host app retains its User entity, identity-link model, permissions, database schema and audit policies. Symfony 8.2 native `oidc_login` is the preferred browser-login integration point. Registration has adopted it with an application-owned `AttributesBasedUserProviderInterface`; the bundle remains independent of the authenticator.
 
 ## Integration configuration
 
@@ -31,9 +31,9 @@ See [OIDC configuration (native Symfony 8.2 / Drenso)](docs/oidc-configuration.m
 
 `Roles\\ConfigurableGroupRoleMapper` maps exact, trusted group claims to an explicit allowlist; `Roles\\ManagedRoleSynchronizer` removes stale externally managed roles without deleting application-owned roles. See [three-project integration matrix](docs/integration-matrix.md). This does not yet constitute a working login/authenticator; host integration and real-provider tests remain required.
 
-### Existing verified user providers (Drenso)
+### Verified group claims (native OIDC and legacy adapters)
 
-A host that already receives authenticated OIDC group data from Drenso may use
+A host that receives authenticated OIDC group data from native Symfony (or a legacy Drenso adapter) may use
 `ConfigurableGroupRoleMapper::mappedRolesFromTrustedGroups($groups)` without
 inventing an issuer or subject just to map roles. **This method does not verify
 claims**: call it only inside the trusted OIDC user-provider flow, never with
@@ -58,3 +58,7 @@ restrict any UI/route displaying it to development and explicitly authorized
 users. Pass only a previously authenticated OIDC session's group values and role
 list; do not include raw claims, tokens, secrets, email or subjects. Because
 sessions can be stale, reauthenticate after Authentik membership changes.
+
+## Cross-provider identity
+
+`TrustedMobileIssuerPair` only accepts distinct exact HTTPS issuers at one trusted origin and compares already verified subjects. It neither validates tokens nor provisions accounts. Native web OIDC loopback HTTP support does not relax this contract. For cross-provider integration tests use trusted local HTTPS or exact pre-existing identity mappings; do not broaden production trust for local convenience.
