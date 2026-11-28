@@ -1,3 +1,4 @@
+# LEGACY: Symfony 8.1 migration reference only. Prefer symfony-8.2-native-security.yaml.
 # Example for config/packages/drenso_oidc.yaml (Symfony 8.1 or existing Drenso apps).
 # Default Drenso/Symfony web callback: /login_check. Do not override by default.
 drenso_oidc:
