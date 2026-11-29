@@ -10,8 +10,8 @@ This contract governs verified local identity resolution and application-owned p
 2. Bootstrap contains public API/base URL, exact expected issuer, provider discovery URL, public Mobile client ID and scopes. No confidential Web client ID/secret, no dynamic redirect or arbitrary provider URL from untrusted input. Validate HTTPS, origin policy, document format and known client before login.
 3. Independently validate the configured Authentik OIDC discovery. Use the OS system browser for Authorization Code + PKCE S256 (required by server), `state` and `nonce`. Native iOS and Android callback URI registrations stay app-specific. No embedded WebView, implicit grant or Flutter desktop flow.
 4. Store refresh tokens in platform secure storage, partitioned per API origin + issuer + client ID. Access/ID tokens remain in memory. Refresh and revocation talk directly to the trusted Authentik endpoint, **never** to the Symfony API. A transient provider/network failure does not erase the refresh token. Ambiguous refresh response is not blindly retried.
-5. The client sends **only access tokens** as Bearer tokens to Symfony. Validate signature, pinned issuer, target audience, expiration, token purpose, trusted client/azp and operation-specific scopes; where accepted token profiles cannot distinguish ID vs access token reliably, require authenticated introspection and fail closed. No unverified JWT or bootstrap data can establish identity or roles.
-6. Only after validation, resolve a local active user by **exact (`issuer`, `subject`)**. Never link by email, `uid`, username, local user ID or equal subject across different issuers. Target Mobile policy is **existing-only**: no user, identity link, household or membership creation during a Bearer request. Explicit audited linking/onboarding happens outside the API authenticator.
+5. The client sends **only access tokens** as Bearer tokens to Symfony. Validate signature, pinned issuer, target audience, expiration, token purpose, trusted client/azp and operation-specific scopes; where accepted token profiles cannot distinguish ID vs access token reliably, leave the consumer disabled and fail closed. Local JWT validation only; each access token has a maximum lifetime of 300 seconds. No unverified JWT or bootstrap data can establish identity or roles.
+6. Only after validation, resolve a local active user by **exact (`issuer`, `subject`)**. Never link by email, `uid`, username, local user ID or equal subject across different issuers. Mobile policy is **existing-only**: no user, identity link, household or membership creation during a Bearer request. Explicit audited linking/onboarding happens outside the API authenticator.
 7. GET `/api/me` is the authoritative handshake: authenticated local user ID and a clear mobile consumer context. Household membership and application data remain local and app-specific. A 401/403 or unknown mapping prevents an authenticated application session; **do not discard a valid refresh token solely because `/api/me` returned 401**. A confirmed `invalid_grant` on refresh ends the local OAuth session.
 8. Enforce local object/household authorization at every endpoint; Authentik global groups do not grant household membership. Write requests are never automatically replayed after a 401. Logout clears local credentials, attempts token revocation and optionally browser end-session. Do not promise provider-wide logout on network failure.
 
@@ -22,7 +22,8 @@ This contract governs verified local identity resolution and application-owned p
 | Valid, approved Mobile access token + active mapped user | `/api/me` succeeds and returns the stable app-local user ID |
 | Unmapped verified Mobile subject | Authentication fails; **no database writes** and refresh token retained on mobile |
 | Disabled mapped user | Authentication fails; no writes |
-| Valid ID token, revoked, expired, wrong issuer/audience/client, unapproved group or insufficient scope | Denied; no local-user or household writes |
+| Valid ID token, refresh token, expired token, wrong issuer/audience/client, unapproved group or insufficient scope | Denied; no local-user or household writes |
+| Upstream revocation or group change | Already issued valid JWTs can remain usable until expiry; separately verify refresh denial and group reevaluation. Local identity and household revocation take effect on the next relevant request |
 | Same `sub`, different `iss` | Distinct identity; never automatic link |
 | Missing/corrupted bootstrap, changed discovery origin, non-HTTPS production origin | Login blocked; no fallback to arbitrary issuer |
 | Transient refresh/Authentik failure | Credentials retained; recoverable error |
@@ -35,9 +36,9 @@ Run identical scenario names with app-specific fixtures in both Symfony suites a
 
 ## Known divergence and rollout sequence
 
-- **Teatime:** `AuthentikAccessTokenHandler` currently supports `TEATIME_API_PROVISIONING_ENABLED=1`, which can call `UserProvisioningService::provision()` and create a household. Changing this flag before verifying real Mobile mappings may lock out existing users. Gate strict mode behind a read-only mapping audit, genuine Mobile token verification and staging `/api/me` identity/household checks; only then set `TEATIME_API_PROVISIONING_ENABLED=0`.
-- **Nailpolishment:** use the strict `OIDC_IDENTITY_MOBILE_ENABLED` path once its existing issuer/subject links are verified; preserve separate Home Assistant consumer behavior and do not silently enable auto-link.
-- The current Resource Server bundle contains **post-validation contracts**, not a production token authenticator. Preserve Teatime mandatory introspection and Nailpolishment's existing signature/consumer checks until replacement passes the same tests. Changing these checks is a separate security migration.
+- **Teatime:** `AuthentikAccessTokenHandler` resolves existing users only. Verify reviewed identity mappings and the exact trusted Web/Mobile issuer pair and subject before enabling shared-subject resolution.
+- **Nailpolishment:** Mobile and Home Assistant resolve existing local identities only; preserve the separate Home Assistant consumer and explicit household READ grants. Do not silently enable auto-link.
+- The Resource Server bundle contains **post-validation contracts**, not a token authenticator. Both hosts use native signature validation and local JWT-only policy with exact issuer/audience/client binding; preserve token-purpose checks, endpoint scopes and consumer/household isolation. No online validation fallback.
 - Keep existing public Flutter config and callback URIs until migrations are explicit; do not force identical app-specific URI strings or domain-specific `/api/me` shapes.
 - No third Symfony bundle or shared Doctrine User/Household entity. The Identity Bridge defines common interfaces; each app owns persistence and audited provisioning.
 
@@ -45,6 +46,6 @@ Run identical scenario names with app-specific fixtures in both Symfony suites a
 
 1. Baseline tests in both Symfony apps and Flutter clients; snapshot currently observed differences without weakening failures.
 2. Verified identity mapping inventory (read-only), then explicit identity links as an audited administrative action; do not infer links from email.
-3. Enable existing-only API policy in staging, then verify both physical platform flows, refresh/rotation/revocation, missing mapping, wrong consumer, failure handling and household isolation.
+3. Verify existing-only API policy in staging, then verify both physical platform flows, refresh/rotation/revocation, missing mapping, wrong consumer, failure handling and household isolation.
 4. Only after security acceptance, refactor duplicated validation/bootstrap code behind stable bundle contracts, preserving stricter behavior; update lockfiles and CI.
 5. Release production separately per app with rollback of configuration only where safe; never roll back schema or identity mappings blindly.
