@@ -62,3 +62,5 @@ sessions can be stale, reauthenticate after Authentik membership changes.
 ## Cross-provider identity
 
 `TrustedMobileIssuerPair` only accepts distinct exact HTTPS issuers at one trusted origin and compares already verified subjects. It neither validates tokens nor provisions accounts. Native web OIDC loopback HTTP support does not relax this contract. For cross-provider integration tests use trusted local HTTPS or exact pre-existing identity mappings; do not broaden production trust for local convenience.
+
+See the [current Symfony 8.2 OIDC and ENV configuration](docs/oidc-configuration.md) for the deployed application contracts.

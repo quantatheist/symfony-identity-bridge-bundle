@@ -12,3 +12,5 @@ This bundle is a **contract-only starting point** for identity resolution. It do
 - API token validation is outside this bundle and belongs to Symfony Security / the OAuth Resource Server bundle.
 
 Planned milestones: native Symfony user-provider bridge, tested explicit provisioning strategy, managed-role synchronisation with tests, Teatime and Nailpolishment adapters. No production-ready authenticator exists yet.
+
+See the [current Symfony 8.2 OIDC and ENV configuration](oidc-configuration.md) for the deployed application contracts.

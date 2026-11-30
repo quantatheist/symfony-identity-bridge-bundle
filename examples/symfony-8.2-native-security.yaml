@@ -11,10 +11,10 @@ security:
             provider: oidc_users
             oidc_login:
                 provider_uri: '%env(OIDC_WEB_ISSUER)%'
-                discovery_uri: '%env(OIDC_WELL_KNOWN_URL)%'
-                client_id: '%env(OIDC_CLIENT_ID)%'
+                discovery_uri: '%env(OIDC_WEB_WELL_KNOWN_URL)%'
+                client_id: '%env(OIDC_WEB_CLIENT_ID)%'
                 client_authentication:
-                    client_secret_basic: '%env(OIDC_CLIENT_SECRET)%'
+                    client_secret_basic: '%env(OIDC_WEB_CLIENT_SECRET)%'
                 start_path: /oidc/start
                 check_path: /login_check
                 scope: [openid, profile, email]

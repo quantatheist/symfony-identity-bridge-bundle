@@ -39,3 +39,5 @@ Do not store household memberships in Symfony global role lists. This helper is 
 - No implicit `uid` to `sub` conversion. Nailpolishment's reported cross-provider subject mismatch requires independently verified remediation before any migration.
 - Prefer native Symfony 8.2 behind the application's firewall; legacy Symfony 8.1 adapters remain compatible during migration.
 - No forced `security.yaml` replacement. Host adapters must be proven by application integration tests before production adoption.
+
+See the [current Symfony 8.2 OIDC and ENV configuration](oidc-configuration.md) for the deployed application contracts.
